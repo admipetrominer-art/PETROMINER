@@ -1,0 +1,43 @@
+:root {
+    /* Paleta oscura industrial */
+    --bg-base: #060d14;
+    --bg-frame: #09131d;
+    --bg-elevated: rgba(13, 27, 40, 0.84);
+    --bg-glass: rgba(14, 30, 45, 0.68);
+    --bg-scene: #08121b;
+    --bg-image: url("../assets/assetscover-offshore-night.jpg.png");
+    --bg-image-overlay: linear-gradient(180deg, rgba(6,11,16,0.82) 0%, rgba(6,11,16,0.92) 100%);
+    --bg-image-opacity: 0.14;
+    --cover-bg-image-opacity: 0.31;
+  
+    /* Bordes y acentos neón */
+    --border-glass: rgba(66, 224, 255, 0.24);
+    --border-hero: rgba(56, 232, 255, 0.72);
+    --border-subtle: rgba(148, 198, 224, 0.16);
+    --glow-cyan: 0 0 18px rgba(56, 232, 255, 0.22);
+  
+    /* Tipografía */
+    --text-primary: #eff8ff;
+    --text-secondary: #b7d0e2;
+    --text-muted: #7c99ae;
+  
+    /* Estados y semántica */
+    --accent-cyan: #38e8ff;
+    --accent-emerald: #19d988;
+    --accent-emerald-bg: rgba(16, 122, 82, 0.42);
+    --accent-emerald-border: rgba(45, 235, 152, 0.58);
+    --accent-amber: #ffae19;
+    --accent-danger: #ff4d6d;
+  
+    /* Geometría */
+    --radius-card: 16px;
+    --radius-scene: 12px;
+    --radius-box: 12px;
+    --radius-pill: 999px;
+    --nav-height: 70px;
+    --max-w: 430px;
+  
+    /* Fuentes */
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }

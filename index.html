@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>PetroMiner</title>
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body data-producing="true">
+  <section id="cover-screen" class="cover-screen glass">
+    <div class="cover-content">
+      <header class="cover-brand">
+        <p class="cover-eyebrow">ACCESO OPERATIVO</p>
+        <h1>PETROMINER</h1>
+        <p class="cover-subtitle">Operación petrolera móvil en tiempo real: balancines, plataformas y mercado.</p>
+      </header>
+
+      <form id="login-form" class="cover-form">
+        <h2>INICIAR SESIÓN</h2>
+        <label class="cover-field">
+          <span>Usuario</span>
+          <input id="login-user" name="username" type="text" autocomplete="username" required />
+        </label>
+        <label class="cover-field">
+          <span>Contraseña</span>
+          <span class="cover-password">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+            <button id="toggle-pass-btn" class="password-toggle" type="button" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button>
+          </span>
+        </label>
+        <a class="cover-forgot" href="#login-password">¿Olvidaste tu contraseña?</a>
+        <button class="btn btn-primary cover-submit" type="submit">→ INICIAR SESIÓN</button>
+      </form>
+
+      <div class="cover-register">
+        <p>O si eres nuevo operador:</p>
+        <button id="register-btn" class="btn btn-outline" type="button">REGISTRAR NUEVO USUARIO</button>
+      </div>
+
+      <footer class="cover-footer">
+        <span>PetroMiner v2.0 • Regiones: LATAM · NA · EU</span><br />
+        <span>Estándares UI/Web: W3C · Referencia ISO • Acceso Operativo Autorizado</span>
+      </footer>
+    </div>
+  </section>
+
+  <div id="app" class="app-shell" hidden>
+    <section id="admin-console" class="admin-console rig-card glass" aria-labelledby="admin-console-title" hidden>
+      <div class="rig-head">
+        <h2 id="admin-console-title">Consola Admin</h2>
+      </div>
+      <label class="field admin-field">
+        <span>Auto-crédito</span>
+        <input id="admin-self-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="Monto" />
+      </label>
+      <button id="admin-self-btn" class="btn btn-primary" type="button">Subirme saldo</button>
+      <label class="field admin-field">
+        <span>Correo de cuenta registrada</span>
+        <input id="admin-target-email" type="email" autocomplete="email" placeholder="correo@ejemplo.com" />
+      </label>
+      <label class="field admin-field">
+        <span>Monto a enviar</span>
+        <input id="admin-transfer-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="Monto" />
+      </label>
+      <button id="admin-transfer-btn" class="btn btn-primary" type="button">Enviar crédito</button>
+      <p id="admin-feedback" class="admin-feedback muted" role="status" aria-live="polite"></p>
+    </section>
+  </div>
+
+  <div id="profile-modal" class="modal-backdrop profile-modal-backdrop" hidden>
+    <section class="profile-modal glass" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="modal-head profile-modal-head">
+        <h2 id="profile-modal-title">Perfil</h2>
+        <div class="profile-modal-actions">
+          <button id="refer-btn" type="button">Referir $</button>
+          <button id="profile-modal-close" class="icon-btn" type="button" aria-label="Cerrar perfil">×</button>
+        </div>
+      </div>
+      <div id="profile-operator-identity" class="profile-operator-identity"></div>
+      <p class="muted">Datos de registro guardados.</p>
+      <div id="profile-records" class="profile-records"></div>
+    </section>
+  </div>
+
+  <div id="settings-info-modal" class="modal-backdrop" hidden>
+    <div class="modal glass about-modal" role="dialog" aria-modal="true" aria-labelledby="settings-info-title">
+      <div class="modal-head">
+        <h2 id="settings-info-title"></h2>
+        <button id="settings-info-close" class="icon-btn" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <div id="settings-info-message" class="about-body muted"></div>
+    </div>
+  </div>
+
+  <!-- Modal local de Términos y Condiciones -->
+  <div id="tos-modal" class="modal-backdrop" hidden>
+    <div class="modal glass" role="dialog" aria-modal="true" aria-labelledby="tos-title">
+      <h2 id="tos-title">Términos y Condiciones</h2>
+      <p class="muted">Lee y acepta los Términos y Condiciones para continuar.</p>
+      <label class="check-row">
+        <input id="tos-checkbox" type="checkbox" />
+        <span>Acepto los Términos y Condiciones locales</span>
+      </label>
+      <button id="tos-accept-btn" class="btn btn-primary" type="button" disabled>Continuar</button>
+    </div>
+  </div>
+
+  <div id="register-modal" class="modal-backdrop" hidden>
+    <div class="modal glass" role="dialog" aria-modal="true" aria-labelledby="register-title">
+      <form id="register-form" class="cover-form">
+        <div class="modal-head">
+          <h2 id="register-title">Crear cuenta</h2>
+          <button id="register-modal-close" class="icon-btn register-modal-close" type="button" aria-label="Cerrar registro">✕</button>
+        </div>
+        <label class="cover-field">
+          <span>Nombre</span>
+          <input id="register-name" name="nombre" type="text" autocomplete="given-name" required />
+        </label>
+        <label class="cover-field">
+          <span>Apellido</span>
+          <input id="register-lastname" name="apellido" type="text" autocomplete="family-name" required />
+        </label>
+        <label class="cover-field">
+          <span>País</span>
+          <input id="register-country" name="pais" type="text" autocomplete="country-name" required />
+        </label>
+        <label class="cover-field">
+          <span>Correo</span>
+          <input id="register-email" name="correo" type="email" autocomplete="email" required />
+        </label>
+        <label class="cover-field">
+          <span>Contraseña</span>
+          <input id="register-password" name="password" type="password" autocomplete="new-password" required />
+        </label>
+        <label class="cover-field">
+          <span>Confirmación</span>
+          <input id="register-confirm-password" name="confirmacion" type="password" autocomplete="new-password" required />
+        </label>
+        <p id="register-error" class="muted" role="alert"></p>
+        <button id="register-submit-btn" class="btn btn-primary" type="submit">Crear cuenta</button>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="js/ui.js"></script>
+</body>
+</html>
