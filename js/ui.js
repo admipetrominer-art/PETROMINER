@@ -12,8 +12,14 @@ import {
   isSuperAdmin,
   loadState,
   saveState,
-  saveWallet,
 } from './state.js';
+import {
+  cloudGetSession,
+  cloudLoadUserData,
+  cloudSignIn,
+  cloudSignOut,
+  cloudSignUp,
+} from './cloud.js';
 
 const TABS = [
   { id: 'dashboard', label: 'TABLERO' },
@@ -23,7 +29,6 @@ const TABS = [
 ];
 
 let state = loadState();
-let pendingRegistration = false;
 let profileRecords = [];
 let walletIntervalId = null;
 let lastWalletTick = 0;
@@ -39,6 +44,7 @@ const coverScreen = document.getElementById('cover-screen');
 const loginForm = document.getElementById('login-form');
 const loginUser = document.getElementById('login-user');
 const loginPassword = document.getElementById('login-password');
+const loginError = document.getElementById('login-error');
 const togglePassBtn = document.getElementById('toggle-pass-btn');
 const registerBtn = document.getElementById('register-btn');
 const registerModal = document.getElementById('register-modal');
@@ -51,6 +57,7 @@ const registerEmail = document.getElementById('register-email');
 const registerPassword = document.getElementById('register-password');
 const registerConfirmPassword = document.getElementById('register-confirm-password');
 const registerError = document.getElementById('register-error');
+const registerSubmitBtn = document.getElementById('register-submit-btn');
 const tosModal = document.getElementById('tos-modal');
 const tosCheckbox = document.getElementById('tos-checkbox');
 const tosAcceptBtn = document.getElementById('tos-accept-btn');
@@ -175,6 +182,12 @@ function getOperatorIdentity() {
   if (!session) {
     const lastName = String(state.operator || 'OPERADOR').split('#')[0].trim().toLocaleUpperCase('es-VE');
     return { lastName, id: '' };
+  }
+
+  if (session.authProvider === 'supabase') {
+    const lastName = String(session.lastName || session.operator || 'OPERADOR')
+      .split('#')[0].trim().toLocaleUpperCase('es-VE');
+    return { lastName, id: String(session.operatorCode || session.id || '') };
   }
 
   const users = readUsers();
@@ -916,6 +929,7 @@ function requestAccess() {
 
 function openRegisterModal() {
   registerError.textContent = '';
+  registerSubmitBtn.disabled = false;
   registerModal.hidden = false;
 }
 
@@ -942,7 +956,80 @@ registerModal.addEventListener('click', (event) => {
   if (event.target === registerModal) closeRegisterModal();
 });
 
-registerForm.addEventListener('submit', (event) => {
+function getCloudModelKey(rig) {
+  const rawModelKey = String(
+    rig.model_key ?? rig.modelKey ?? rig.rig_type ?? rig.type ?? ''
+  ).trim().toLowerCase();
+  const modelKeys = {
+    onshore: 'onshore',
+    offshore: 'offshore',
+    deep_drill: 'deep_drill',
+    deepdrill: 'deep_drill',
+    fpso: 'fpso',
+  };
+  return modelKeys[rawModelKey] || '';
+}
+
+function mapCloudRig(rig, index) {
+  const modelKey = getCloudModelKey(rig);
+  const rigKey = RIG_MODEL_MAP[modelKey];
+  if (!rigKey) return null;
+
+  const defaults = state.rigs[rigKey];
+  return {
+    ...defaults,
+    id: String(rig.id || `${modelKey}-${index + 1}`),
+    modelKey,
+    owned: true,
+    producing: rig.producing === true,
+    efficiency: Number(rig.efficiency ?? defaults.efficiency),
+    health: Number(rig.health ?? defaults.health),
+    principal: Number(rig.principal ?? defaults.principal),
+    cycleStartAt: Number(rig.cycle_start_at ?? rig.cycleStartAt) || null,
+    startedAt: Number(rig.started_at ?? rig.startedAt) || null,
+    productionStartedAt: Number(rig.started_at ?? rig.startedAt) || null,
+    flow: Number(rig.flow ?? defaults.flow),
+    output: Number(rig.output ?? rig.flow ?? defaults.output),
+    rate: Number(rig.rate ?? defaults.rate),
+    accumulatedProfit: Number(rig.accumulated_profit ?? rig.accumulatedProfit ?? 0),
+    history: Array.isArray(rig.history) ? rig.history : [...defaults.history],
+  };
+}
+
+async function loadCloudProfile(user) {
+  const result = await cloudLoadUserData(user.id);
+  if (!result.ok) throw new Error(result.error || 'No se pudo cargar el perfil de la nube.');
+
+  const profile = result.profile;
+  const lastName = String(profile.last_name || '').trim();
+  const operatorCode = String(profile.operator_code || 'OP-001').trim();
+  const cloudSession = {
+    authProvider: 'supabase',
+    id: user.id,
+    email: user.email || profile.email || '',
+    operator: lastName.toLocaleUpperCase('es-VE') || 'OPERADOR',
+    lastName,
+    operatorCode,
+    operatorId: operatorCode,
+    country: profile.country || '',
+    ts: Date.now(),
+  };
+
+  localStorage.setItem(SESSION_KEY, JSON.stringify(cloudSession));
+  state = loadState();
+  state.operator = cloudSession.operator;
+  state.operatorCode = operatorCode;
+  state.wallet = Number(profile.wallet) || 0;
+  state.oilReserve = Number(profile.oil_reserve) || 0;
+  state.ownedRigs = result.rigs
+    .map((rig, index) => mapCloudRig(rig, index))
+    .filter(Boolean);
+  state.producing = state.ownedRigs.some((rig) => rig.producing && rig.health > 0);
+  saveState(state);
+  return cloudSession;
+}
+
+registerForm.addEventListener('submit', async (event) => {
   event.preventDefault();
 
   const name = registerName.value.trim();
@@ -972,63 +1059,34 @@ registerForm.addEventListener('submit', (event) => {
     return;
   }
 
-  const users = readUsers();
-  const normalizedEmail = email.toLowerCase();
-  if (users.some((user) => String(user.email || user.correo || '').toLowerCase() === normalizedEmail)) {
-    registerError.textContent = 'Este correo ya está registrado.';
-    return;
+  registerSubmitBtn.disabled = true;
+  try {
+    const operatorCode = generateUniqueUserId(readUsers());
+    const result = await cloudSignUp({
+      email,
+      password,
+      lastName: lastname,
+      operatorCode,
+      country,
+    });
+    if (!result.ok) throw new Error(result.error || 'No se pudo crear la cuenta.');
+
+    const session = await cloudGetSession();
+    if (session?.user?.id) {
+      await loadCloudProfile(session.user);
+      registerModal.hidden = true;
+      requestAccess();
+      return;
+    }
+
+    registerError.textContent = 'Cuenta creada. Revisa tu correo para confirmar el registro.';
+  } catch (error) {
+    registerError.textContent = error.message || 'No se pudo crear la cuenta.';
+  } finally {
+    if (!registerModal.hidden && !registerError.textContent.startsWith('Cuenta creada.')) {
+      registerSubmitBtn.disabled = false;
+    }
   }
-
-  const id = generateUniqueUserId(users);
-  const user = {
-    id,
-    operatorCode: id,
-    operatorId: id,
-    name,
-    lastName: lastname,
-    lastname,
-    country,
-    email,
-    password,
-    nombre: name,
-    apellido: lastname,
-    pais: country,
-    correo: email,
-  };
-
-  users.push(user);
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
-  saveWallet(id, 0);
-
-  const session = {
-    operator: lastname.toLocaleUpperCase('es-VE'),
-    lastName: lastname,
-    operatorCode: id,
-    operatorId: id,
-    country,
-    ts: Date.now(),
-    id,
-    name,
-    lastname,
-    country,
-    email,
-    nombre: name,
-    apellido: lastname,
-    pais: country,
-    correo: email,
-  };
-  if (readSession()) saveState(state);
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  state = loadState();
-  state.operator = session.operator;
-  saveState(state);
-  pendingRegistration = true;
-
-  registerError.textContent = '';
-  registerModal.hidden = true;
-  tosCheckbox.checked = false;
-  tosAcceptBtn.disabled = true;
-  tosModal.hidden = false;
 });
 
 function initTos() {
@@ -1042,55 +1100,23 @@ function initTos() {
     saveState(state);
     localStorage.setItem(TOS_KEY, 'true');
     showApplication();
-    pendingRegistration = false;
   });
 }
 
-loginForm.addEventListener('submit', (event) => {
+loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
 
-  const identifier = loginUser.value.trim();
-  const normalizedIdentifier = identifier.toLowerCase();
-  const normalizedCode = identifier.toUpperCase();
-  const users = readUsers();
-  const user = users.find((record) => {
-    const email = String(record.email || record.correo || '').trim().toLowerCase();
-    const operatorCodes = [record.operatorId, record.operatorCode, record.id]
-      .map((value) => String(value || '').trim().toUpperCase());
-    return email === normalizedIdentifier || operatorCodes.includes(normalizedCode);
-  });
-
-  if (user) {
-    const lastName = String(user.lastName || user.lastname || user.apellido || '').trim();
-    let operatorCode = getNumericOperatorId(user.operatorId, user.operatorCode, user.id);
-    if (!operatorCode) {
-      operatorCode = generateUniqueUserId(users);
-      user.operatorId = operatorCode;
-      localStorage.setItem(USERS_KEY, JSON.stringify(users));
-    } else if (user.operatorId !== operatorCode) {
-      user.operatorId = operatorCode;
-      localStorage.setItem(USERS_KEY, JSON.stringify(users));
-    }
-    const label = lastName.toLocaleUpperCase('es-VE');
-    const session = {
-      operator: label,
-      email: user.email || user.correo,
-      lastName,
-      operatorCode,
-      operatorId: operatorCode,
-      id: operatorCode,
-      country: user.country || user.pais,
-      ts: Date.now(),
-    };
-    if (readSession()) saveState(state);
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    state = loadState();
-    state.operator = label;
-    saveState(state);
-    render();
+  loginError.textContent = '';
+  const email = loginUser.value.trim();
+  const password = loginPassword.value;
+  try {
+    const result = await cloudSignIn({ email, password });
+    if (!result.ok) throw new Error(result.error || 'No se pudo iniciar sesión.');
+    await loadCloudProfile(result.user);
+    requestAccess();
+  } catch (error) {
+    loginError.textContent = error.message || 'No se pudo iniciar sesión.';
   }
-
-  requestAccess();
 });
 
 togglePassBtn.addEventListener('click', () => {
@@ -1139,7 +1165,7 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-app.addEventListener('click', (e) => {
+app.addEventListener('click', async (e) => {
   const settingsToggle = e.target.closest('#settings-menu-toggle');
   if (settingsToggle) {
     const menu = document.getElementById('settings-dropdown');
@@ -1168,14 +1194,22 @@ app.addEventListener('click', (e) => {
       return;
     }
     if (action === 'logout') {
-      stopWalletTicker();
-      localStorage.removeItem(SESSION_KEY);
-      settingsInfoModal.hidden = true;
-      app.hidden = true;
-      coverScreen.hidden = false;
-      tosModal.hidden = true;
-      loginForm.reset();
-      loginForm.querySelector('input')?.focus();
+      try {
+        const result = await cloudSignOut();
+        if (result?.ok === false) throw new Error(result.error || 'No se pudo cerrar sesión.');
+        stopWalletTicker();
+        localStorage.removeItem(SESSION_KEY);
+        settingsInfoModal.hidden = true;
+        app.hidden = true;
+        coverScreen.hidden = false;
+        tosModal.hidden = true;
+        state = loadState();
+        loginForm.reset();
+        loginError.textContent = '';
+        loginForm.querySelector('input')?.focus();
+      } catch (error) {
+        showSettingsInfo('No se pudo cerrar sesión', error.message || 'Inténtalo de nuevo.');
+      }
       return;
     }
   }
@@ -1279,12 +1313,27 @@ app.addEventListener('input', (event) => {
 });
 
 initTos();
-if (localStorage.getItem(SESSION_KEY)) {
-  coverScreen.hidden = true;
-  app.hidden = false;
-  render();
-  startWalletTicker();
-} else {
+async function initializeCloudSession() {
+  try {
+    const session = await cloudGetSession();
+    if (!session?.user?.id) {
+      localStorage.removeItem(SESSION_KEY);
+      coverScreen.hidden = false;
+      app.hidden = true;
+      return;
+    }
+
+    await loadCloudProfile(session.user);
+    requestAccess();
+  } catch (error) {
+    coverScreen.hidden = false;
+    app.hidden = true;
+    loginError.textContent = error.message || 'No se pudo recuperar la sesión.';
+  }
+}
+
+initializeCloudSession();
+if (!localStorage.getItem(SESSION_KEY)) {
   coverScreen.hidden = false;
   app.hidden = true;
 }
